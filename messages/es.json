@@ -106,5 +106,14 @@
 		"title": "Otro rumbo.",
 		"description": "Esta página no está aquí. Volvamos al principio.",
 		"action": "Volver al inicio"
+	},
+	"Network": {
+		"signIn": "Iniciar sesión",
+		"signOut": "Cerrar sesión",
+		"opensSoon": "El inicio de sesión abre pronto",
+		"no_role": "Esta cuenta aún no tiene acceso. Pide a quien gestiona esta app que te añada.",
+		"failed": "El inicio de sesión no terminó. Inténtalo de nuevo.",
+		"expired": "El inicio de sesión tardó demasiado. Inténtalo de nuevo.",
+		"closed": "El inicio de sesión aún no está abierto. Esta app se está uniendo a la red."
 	}
 }
