@@ -27,7 +27,11 @@ const fail = (why) => {
 }
 if (track !== 'owner' && track !== 'member')
 	fail('say owner (your own network) or member (publishing to Lethe)')
-if (!/^[a-z][a-z0-9-]{1,30}$/.test(app ?? ''))
+// A member's app needn't name its id: Charon gives it out and the app reads it by its address.
+if (
+	(app !== undefined || track === 'owner') &&
+	!/^[a-z][a-z0-9-]{1,30}$/.test(app ?? '')
+)
 	fail('--app: 2 to 31 lowercase letters, digits or -')
 let parsed
 try {
@@ -50,7 +54,8 @@ const env = new Map(
 		.filter((l) => /^[A-Z_][A-Z0-9_]*=/.test(l))
 		.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
 )
-const set = { MONTYMI_TRACK: track, MONTYMI_APP_ID: app, PUBLIC_URL: url }
+const set = { MONTYMI_TRACK: track, PUBLIC_URL: url }
+if (app) set.MONTYMI_APP_ID = app
 if (flag('database-url')) set.DATABASE_URL = flag('database-url')
 const made = !env.get('AUTH_STATE_SECRET')
 if (made) set.AUTH_STATE_SECRET = randomBytes(32).toString('hex')
@@ -66,10 +71,12 @@ chmodSync(file, 0o600)
 
 const has = (k) => set[k] ?? env.get(k)
 console.log(
-	`.env.local: MONTYMI_TRACK=${track}, MONTYMI_APP_ID=${app}, PUBLIC_URL=${url}, AUTH_STATE_SECRET ${made ? 'made' : 'kept'}${has('DATABASE_URL') ? '' : ' (DATABASE_URL still missing: a Postgres for sessions)'}.`,
+	`.env.local: MONTYMI_TRACK=${track}, ${app ? `MONTYMI_APP_ID=${app}, ` : ''}PUBLIC_URL=${url}, AUTH_STATE_SECRET ${made ? 'made' : 'kept'}${has('DATABASE_URL') ? '' : ' (DATABASE_URL still missing: a Postgres for sessions)'}.`,
 )
 console.log(
-	'\nSet the same five on your host: MONTYMI_TRACK, MONTYMI_APP_ID, PUBLIC_URL, AUTH_STATE_SECRET (copy it from .env.local), DATABASE_URL.',
+	track === 'owner'
+		? '\nSet the same five on your host: MONTYMI_TRACK, MONTYMI_APP_ID, PUBLIC_URL, AUTH_STATE_SECRET (copy it from .env.local), DATABASE_URL.'
+		: '\nOn your host, only MONTYMI_TRACK=member (or commit {"track": "member"} in src/config/network.json) and DATABASE_URL. On Vercel the address is its production address; elsewhere set PUBLIC_URL. The state secret is made and kept in the database.',
 )
 if (track === 'owner') {
 	console.log(`
@@ -82,7 +89,6 @@ Next, from a charon checkout:
 	console.log(`
 Next:
   1. Deploy it at ${url}.
-  2. Signed in at https://charon.montymi.com, ask to publish it: https://charon.montymi.com/publish
-     (id ${app}, address ${url}). Once the network's owner approves, sign-in opens within a minute.
-  3. Check it: python3 scripts/check_app.py ${url} --published ${app}  (from a charon checkout)`)
+  2. Its header shows "Publish to montymi": Charon's publish form, filled in. Sign in there,
+     check the fields and ask. Once the network's owner approves, sign-in opens within a minute.`)
 }

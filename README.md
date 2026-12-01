@@ -117,13 +117,21 @@ off until you turn it on, so a fork that is only a website stays one. There are 
 
 ```sh
 npm run network -- owner  --app notes --url https://notes.montymi.com
-npm run network -- member --app birds --url https://birds.example.com
+npm run network -- member --url https://birds.example.com
 ```
 
 It writes `MONTYMI_TRACK`, `MONTYMI_APP_ID`, `PUBLIC_URL` and a new `AUTH_STATE_SECRET` (never
 printed) to `.env.local`, and says what's next. Give your host the same variables plus
 `DATABASE_URL`, a Postgres (Neon from the Vercel Marketplace, or Railway's): sessions live there,
 so signing out of Styx or Lethe signs the person out here too.
+
+A `member` app needs less: only its track (`MONTYMI_TRACK=member`, or `{"track": "member"}`
+committed in `src/config/network.json`) and `DATABASE_URL`. Charon gives out its id when it
+publishes the app, and the app reads it back by its own address. On Vercel the address is the
+project's production address (set `PUBLIC_URL` elsewhere, or for a custom domain). Without
+`AUTH_STATE_SECRET`, one is made once and kept in the database. Until it is published, its header
+says where it stands at Charon and links to Charon's publish form, filled in: you sign in there,
+check the fields and ask. The app never acts on Charon itself.
 
 Until the network has approved the app, sign-in says it opens soon. Once approved, the app reads
 its sign-in ids from Charon by itself, checks Charon's signature against the network key it pins,

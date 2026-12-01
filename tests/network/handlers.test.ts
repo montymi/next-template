@@ -9,6 +9,7 @@ import { networkConfig } from '../../src/network/config.ts'
 import * as h from '../../src/network/handlers.ts'
 import { LOGOUT_EVENT, rolesClaim, type Auth } from '../../src/network/oidc.ts'
 import { MemorySessions } from '../../src/network/sessions.ts'
+import type { Status } from '../../src/network/signin.ts'
 
 const ISSUER = 'https://styx.example.com'
 const APP = 'https://notes.example.com'
@@ -80,6 +81,7 @@ function harness(
 	env: Record<string, string> = ENV,
 	open = true,
 	idClaims: () => Claims = () => person(),
+	status: Status | null = null,
 ) {
 	let clock = Date.now() / 1000
 	const store = new MemorySessions()
@@ -89,6 +91,7 @@ function harness(
 	const auth: Auth = {
 		app: 'notes',
 		signin: {
+			app: 'notes',
 			issuer: ISSUER,
 			clientId: CLIENT,
 			projectId: PROJECT,
@@ -116,6 +119,7 @@ function harness(
 		},
 		store: () => store,
 		auth: async () => (open ? auth : null),
+		status: () => status,
 		now: () => clock,
 	}
 	return { net, store, idp, nonce, tick: (s: number) => (clock += s) }
@@ -401,4 +405,113 @@ test('run: signed out is refused; signed in it runs; a mismatch never runs', asy
 			status,
 		)
 	}
+})
+
+// ---------- a member's fork: no id, no address, no secret typed ----------
+
+const MEMBER = {
+	MONTYMI_TRACK: 'member',
+	PUBLIC_URL: 'https://birds.example.com',
+	DATABASE_URL: 'postgres://unused',
+}
+
+test('a fork joins with only its track: id from Charon, address from Vercel, secret kept', () => {
+	const c = networkConfig(
+		{
+			DATABASE_URL: 'postgres://unused',
+			VERCEL_PROJECT_PRODUCTION_URL: 'birds.vercel.app',
+			VERCEL_URL: 'birds-git-x.vercel.app',
+		},
+		{ track: 'member' },
+	)!
+	assert.equal(c.track, 'member')
+	assert.equal(c.appId, null)
+	// The production address, never a preview's: sign-in works only where it was published.
+	assert.equal(c.publicUrl, 'https://birds.vercel.app')
+	assert.equal(c.stateSecret, null)
+	// A setting still wins over the committed file, and nothing committed means off.
+	assert.equal(
+		networkConfig(
+			{ ...MEMBER, MONTYMI_TRACK: 'owner', MONTYMI_APP_ID: 'x1' },
+			{ track: 'member' },
+		)!.track,
+		'owner',
+	)
+	assert.equal(networkConfig({}, {}), null)
+	// An owner's app still names its id, and a bad secret is still refused.
+	assert.throws(() => networkConfig({ ...MEMBER, MONTYMI_TRACK: 'owner' }))
+	assert.throws(() => networkConfig({ ...MEMBER, AUTH_STATE_SECRET: 'short' }))
+})
+
+test('a closed member app says where it stands and links to the filled-in publish form', async () => {
+	for (const [status, asks] of [
+		['none', true],
+		['waiting', false],
+		['setting_up', false],
+		['expired', true],
+		['not_approved', true],
+		['unpublished', false],
+	] as const) {
+		const { net } = harness(MEMBER, false, undefined, status)
+		const body = await (await h.me(net, get('/api/auth/me'))).json()
+		assert.equal(body.network, 'closed')
+		assert.equal(body.status, status)
+		assert.equal('publish' in body, asks, status)
+		if (asks) {
+			const link = new URL(body.publish)
+			assert.equal(
+				link.origin + link.pathname,
+				'https://charon.montymi.com/publish',
+			)
+			assert.equal(link.searchParams.get('url'), 'https://birds.example.com')
+			assert.equal(link.searchParams.get('name'), 'Notes')
+			assert.equal(link.searchParams.get('app_id'), 'notes')
+		}
+	}
+	// An owner's app never shows a publish link; an open one shows no status.
+	const owner = harness(ENV, false, undefined, 'none')
+	const ownerMe = await (await h.me(owner.net, get('/api/auth/me'))).json()
+	assert.equal(ownerMe.status, undefined)
+	assert.equal(ownerMe.publish, undefined)
+	const open = harness(MEMBER, true, undefined, 'waiting')
+	assert.equal(
+		(await (await h.me(open.net, get('/api/auth/me'))).json()).status,
+		undefined,
+	)
+})
+
+test('an id is suggested from the site name only when it fits', () => {
+	assert.equal(h.suggestId('Bird Log!'), 'bird-log')
+	assert.equal(h.suggestId('Café Ünder'), 'cafe-under')
+	assert.equal(h.suggestId('42 Birds'), 'birds')
+	assert.equal(h.suggestId('!!'), '')
+	assert.equal(h.suggestId('x'), '')
+})
+
+test('the kept state secret is made once and the same for every reader', async () => {
+	const store = new MemorySessions()
+	const [a, b] = await Promise.all([store.stateSecret(), store.stateSecret()])
+	assert.equal(a.length, 32)
+	assert.deepEqual(a, b)
+})
+
+test('sign-out is refused from another site, and without Origin unless the browser vouches', async () => {
+	const { net } = harness()
+	const out = (headers: Record<string, string>) =>
+		h.logout(
+			net,
+			new Request(`${APP}/api/auth/logout`, { method: 'POST', headers }),
+		)
+	assert.equal((await out({ origin: 'https://evil.example' })).status, 403)
+	assert.equal((await out({})).status, 403)
+	assert.equal((await out({ 'sec-fetch-site': 'cross-site' })).status, 403)
+	assert.equal((await out({ origin: APP })).status, 303)
+	assert.equal((await out({ 'sec-fetch-site': 'same-origin' })).status, 303)
+})
+
+test('a member app keeps the first id it opened with', async () => {
+	const store = new MemorySessions()
+	assert.equal(await store.pinApp('birds'), 'birds')
+	// A later document naming another app (someone else's, approved for this address) loses.
+	assert.equal(await store.pinApp('mallory'), 'birds')
 })

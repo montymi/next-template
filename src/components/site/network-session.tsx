@@ -1,8 +1,41 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { CHARON_URL } from '@/network/constants'
 
-type Me = { network: 'off' } | { network: 'open' | 'closed'; signedIn: boolean }
+type Me =
+	| { network: 'off' }
+	| {
+			network: 'open' | 'closed'
+			signedIn: boolean
+			/** A member's app while closed: where it stands at Charon. */
+			status?: string
+			/** Charon's publish form, filled in (only when asking is the next step). */
+			publish?: string
+	  }
+
+const STATUS = [
+	'none',
+	'waiting',
+	'setting_up',
+	'expired',
+	'not_approved',
+	'unpublished',
+] as const
+type Status = (typeof STATUS)[number]
+const isStatus = (s: unknown): s is Status => STATUS.includes(s as Status)
+
+/** Only a link to Charon's own publish page is followed (never another address). */
+const charonLink = (href: unknown) => {
+	try {
+		const u = new URL(String(href))
+		return u.origin === new URL(CHARON_URL).origin && u.pathname === '/publish'
+			? u.href
+			: null
+	} catch {
+		return null
+	}
+}
 
 /**
  * Sign-in through the montymi network (src/network), when this deployment joins it: nothing
@@ -34,11 +67,18 @@ export function NetworkSession() {
 		</p>
 	) : null
 	if (me.network === 'closed') {
+		const status = isStatus(me.status) ? me.status : null
+		const publish = charonLink(me.publish)
 		return (
 			<>
 				<span className='network-closed' aria-disabled='true'>
-					{t('opensSoon')}
+					{status ? t(`status.${status}`) : t('opensSoon')}
 				</span>
+				{publish ? (
+					<a className='button button--secondary' href={publish}>
+						{status === 'none' ? t('publish') : t('askAgain')}
+					</a>
+				) : null}
 				{notice}
 			</>
 		)

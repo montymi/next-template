@@ -114,6 +114,16 @@
 		"no_role": "Questo account non ha ancora accesso. Chiedi a chi gestisce questa app di aggiungerti.",
 		"failed": "L’accesso non è terminato. Riprova.",
 		"expired": "L’accesso ha richiesto troppo tempo. Riprova.",
-		"closed": "L’accesso non è ancora aperto. Questa app si sta unendo alla rete."
+		"closed": "L’accesso non è ancora aperto. Questa app si sta unendo alla rete.",
+		"publish": "Pubblica su montymi",
+		"askAgain": "Chiedi di nuovo",
+		"status": {
+			"none": "Non è ancora su montymi",
+			"waiting": "In attesa di approvazione",
+			"setting_up": "Approvata: l’accesso si apre tra un minuto",
+			"expired": "La richiesta di pubblicazione è scaduta",
+			"not_approved": "Pubblicazione non approvata",
+			"unpublished": "Non è più pubblicata"
+		}
 	}
 }

@@ -36,6 +36,18 @@ export interface SessionStore {
 	endSubject(subject: string): Promise<number>
 	/** True the first time a logout token id is seen (a replay is ignored). */
 	firstSighting(tokenId: string, now: number): Promise<boolean>
+	/**
+	 * The secret that signs the sign-in cookie, when no AUTH_STATE_SECRET is set: made once and
+	 * kept. Every instance reads back the one that was kept, never one it made and lost the race
+	 * with, so two cold starts agree.
+	 */
+	stateSecret(): Promise<Buffer>
+	/**
+	 * A member's app found by address: the app id it first opened with, kept (`id` if none was).
+	 * A later document naming another id is refused, so nobody who gets their own app approved
+	 * for this address afterwards takes over who is let in here.
+	 */
+	pinApp(id: string): Promise<string>
 }
 
 export function newToken(): { token: string; hash: string } {
@@ -94,6 +106,16 @@ export class MemorySessions implements SessionStore {
 			if (s.subject === sub && this.rows.delete(h)) n++
 		return n
 	}
+	secret: Buffer | null = null
+	pinned: string | null = null
+	async pinApp(id: string) {
+		this.pinned ??= id
+		return this.pinned
+	}
+	async stateSecret() {
+		this.secret ??= randomBytes(32)
+		return this.secret
+	}
 	async firstSighting(id: string) {
 		if (this.seen.has(id)) return false
 		this.seen.add(id)
@@ -114,6 +136,7 @@ CREATE TABLE IF NOT EXISTS montymi_sessions (
 CREATE INDEX IF NOT EXISTS montymi_sessions_sid ON montymi_sessions (sid);
 CREATE INDEX IF NOT EXISTS montymi_sessions_subject ON montymi_sessions (subject);
 CREATE TABLE IF NOT EXISTS montymi_logouts_seen (token_id text PRIMARY KEY, seen_at bigint NOT NULL);
+CREATE TABLE IF NOT EXISTS montymi_settings (name text PRIMARY KEY, value text NOT NULL);
 `
 
 export class PostgresSessions implements SessionStore {
@@ -192,5 +215,31 @@ export class PostgresSessions implements SessionStore {
 			[id, now],
 		)
 		return (r.rowCount ?? 0) > 0
+	}
+
+	async pinApp(id: string) {
+		await this.q(
+			"INSERT INTO montymi_settings (name, value) VALUES ('app_id', $1) ON CONFLICT DO NOTHING",
+			[id],
+		)
+		const r = await this.q(
+			"SELECT value FROM montymi_settings WHERE name = 'app_id'",
+		)
+		return String(r.rows[0]?.value ?? '')
+	}
+
+	async stateSecret() {
+		await this.q(
+			"INSERT INTO montymi_settings (name, value) VALUES ('state_secret', $1) ON CONFLICT DO NOTHING",
+			[randomBytes(32).toString('hex')],
+		)
+		// The kept one, whoever made it (never the one made here if another start won).
+		const r = await this.q(
+			"SELECT value FROM montymi_settings WHERE name = 'state_secret'",
+		)
+		const hex = r.rows[0]?.value
+		if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex))
+			throw new Error('the kept state secret is unreadable')
+		return Buffer.from(hex, 'hex')
 	}
 }
