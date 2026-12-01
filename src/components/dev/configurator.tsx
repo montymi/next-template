@@ -173,9 +173,18 @@ function Editor({ initialSaved }: { initialSaved: Snapshot | null }) {
 	}
 	const dialog = useRef<HTMLDialogElement>(null)
 	useEffect(() => {
-		const open = () => dialog.current?.showModal()
+		const asked = window as { coastCustomize?: boolean }
+		const open = () => {
+			asked.coastCustomize = false
+			if (!dialog.current?.open) dialog.current?.showModal()
+		}
 		window.addEventListener('coast:customize', open)
-		if (new URLSearchParams(location.search).has('github')) open()
+		// A click made before this loaded (it loads lazily) still opens it.
+		if (
+			asked.coastCustomize ||
+			new URLSearchParams(location.search).has('github')
+		)
+			open()
 		return () => window.removeEventListener('coast:customize', open)
 	}, [])
 	useEffect(() => {
