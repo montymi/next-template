@@ -21,7 +21,7 @@ export default defineConfig({
 		{ name: 'policy', testMatch: '**/*.policy.spec.ts' },
 		{
 			name: 'desktop',
-			testMatch: '**/site.browser.spec.ts',
+			testMatch: ['**/site.browser.spec.ts', '**/network.browser.spec.ts'],
 			use: {
 				...devices['Desktop Chrome'],
 				viewport: { width: 1440, height: 1000 },
@@ -29,7 +29,7 @@ export default defineConfig({
 		},
 		{
 			name: 'mobile',
-			testMatch: '**/site.browser.spec.ts',
+			testMatch: ['**/site.browser.spec.ts', '**/network.browser.spec.ts'],
 			use: { ...devices['iPhone 13'], browserName: 'chromium' },
 		},
 		{
