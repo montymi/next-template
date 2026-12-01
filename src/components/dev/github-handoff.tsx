@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { GitHubIcon, ForkIcon } from '@/components/ui/github-icons'
 import type { Snapshot } from '@/lib/github/snapshot'
+import { appIdFrom, slug } from '@/network/id'
 type Status = { configured: boolean; connected: boolean; login: string | null }
 type Result = {
 	repository: string
@@ -13,14 +14,8 @@ type Result = {
 }
 const nameStorage = 'coast.github.repository-choice'
 function suggestedName(name: string) {
-	const slug = name
-		.normalize('NFKD')
-		.replace(/[\u0300-\u036f]/g, '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-|-$/g, '')
-		.slice(0, 70)
-	return !slug || slug === 'coast' ? 'my-coast-site' : slug
+	const repo = slug(name, 70)
+	return !repo || repo === 'coast' ? 'my-coast-site' : repo
 }
 const CHARON = 'https://charon.montymi.com'
 /** Whether the person chose to join the montymi network (kept across GitHub sign-in). */
@@ -36,15 +31,8 @@ function rememberedJoin() {
 /** Charon's publish form, filled in with what is known before the app is deployed. */
 function publishLink(siteName: string, repository: string) {
 	const q = new URLSearchParams({ name: siteName.slice(0, 80) })
-	const id = repository
-		.split('/')
-		.pop()!
-		.toLowerCase()
-		.replace(/[^a-z0-9-]+/g, '-')
-		.replace(/^[^a-z]+/, '')
-		.slice(0, 31)
-		.replace(/-+$/, '')
-	if (/^[a-z][a-z0-9-]{1,30}$/.test(id)) q.set('app_id', id)
+	const id = appIdFrom(repository.split('/').pop()!)
+	if (id) q.set('app_id', id)
 	return `${CHARON}/publish?${q}`
 }
 function rememberedName(siteName: string) {

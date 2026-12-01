@@ -9,6 +9,7 @@
 // The state secret is made here if missing and never printed. .env.local is Git-ignored and
 // private (mode 600). On a host (Railway, Vercel), set the same variables there.
 import { randomBytes } from 'node:crypto'
+import { APP_ID } from '../src/network/id.ts'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const usage =
@@ -30,7 +31,7 @@ if (track !== 'owner' && track !== 'member')
 // A member's app needn't name its id: Charon gives it out and the app reads it by its address.
 if (
 	(app !== undefined || track === 'owner') &&
-	!/^[a-z][a-z0-9-]{1,30}$/.test(app ?? '')
+	!APP_ID.test(app ?? '')
 )
 	fail('--app: 2 to 31 lowercase letters, digits or -')
 let parsed
