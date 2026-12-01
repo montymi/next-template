@@ -351,6 +351,76 @@ test.describe('Configured GitHub handoff', () => {
 		expect(snapshot.brand.logo).toMatch(/^data:image\/png;base64,/)
 		expect(JSON.stringify(submitted)).not.toContain('Private resume')
 		expect(submitted).not.toHaveProperty('resume')
+		// Not joining montymi: no network switch, and no joining steps.
+		expect(submitted?.network).toBe(false)
+		await expect(page.getByRole('list', { name: 'Join montymi' })).toHaveCount(
+			0,
+		)
+	})
+
+	test('choosing to join montymi commits the switch and shows the three steps in order', async ({
+		page,
+	}) => {
+		await page.route('**/api/github/status', (route) =>
+			route.fulfill({
+				json: { configured: true, connected: true, login: 'priya' },
+			}),
+		)
+		let submitted: Record<string, unknown> | undefined
+		await page.route('**/api/github/fork', async (route) => {
+			submitted = route.request().postDataJSON()
+			return route.fulfill({
+				json: {
+					repository: 'https://github.com/priya/bird-log',
+					commit: 'https://github.com/priya/bird-log/commit/abc',
+					deploy: 'https://vercel.com/new',
+				},
+			})
+		})
+		await page.goto('/')
+		await page.getByRole('button', { name: /Customize UI/ }).click()
+		await page
+			.getByRole('textbox', { name: 'Site name', exact: true })
+			.fill('Bird Log')
+		// Reached by its words, as a keyboard or screen-reader user would.
+		const join = page.getByRole('checkbox', { name: /Join montymi/ })
+		await join.check()
+		await page.getByText('Repository options', { exact: true }).click()
+		await page
+			.getByRole('textbox', { name: 'Repository name', exact: true })
+			.fill('bird-log')
+		await page
+			.getByRole('button', { name: 'Create my fork', exact: true })
+			.click()
+		const steps = page.getByRole('list', { name: 'Join montymi' })
+		await expect(steps).toBeVisible()
+		expect(submitted?.network).toBe(true)
+		// 1. Ask to join first: publishing needs an account.
+		const links = steps.getByRole('link')
+		await expect(links).toHaveText([
+			'Ask to join montymi ↗',
+			'Deploy on Vercel ↗',
+			'Publish to montymi ↗',
+		])
+		await expect(links.nth(0)).toHaveAttribute(
+			'href',
+			'https://charon.montymi.com/request',
+		)
+		await expect(links.nth(1)).toHaveAttribute('href', 'https://vercel.com/new')
+		await expect(steps).toContainText('add Neon (Postgres) under Storage')
+		// 3. Charon's publish form, filled in with what is known before deploying.
+		const publish = new URL((await links.nth(2).getAttribute('href'))!)
+		expect(publish.origin + publish.pathname).toBe(
+			'https://charon.montymi.com/publish',
+		)
+		expect(publish.searchParams.get('name')).toBe('Bird Log')
+		expect(publish.searchParams.get('app_id')).toBe('bird-log')
+		expect(publish.searchParams.has('url')).toBe(false)
+		// Every step's link is a comfortable target.
+		for (const box of await links.evaluateAll((els) =>
+			els.map((e) => e.getBoundingClientRect().height),
+		))
+			expect(box).toBeGreaterThanOrEqual(44)
 	})
 })
 test('missing GitHub app is explicit and never silently forks the original', async ({

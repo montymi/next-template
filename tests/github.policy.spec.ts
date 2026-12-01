@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test'
 import { seal, unseal, returnPath } from '../src/lib/github/auth'
 import { createConfiguredFork } from '../src/lib/github/fork'
+import {
+	configurationFiles,
+	NETWORK_MEMBER,
+} from '../src/lib/github/snapshot'
 import { GitHubError, type GitHubCall } from '../src/lib/github/client'
 import tokens from '../src/design-system/tokens.json' with { type: 'json' }
 const snapshot = {
@@ -205,4 +209,17 @@ test('a receipt can resume the same freshly created fork without creating anothe
 			async () => {},
 		),
 	).rejects.toThrow('already exists')
+})
+
+test('the montymi switch is committed only when the person chose to join', () => {
+	const snapshot = {
+		version: 1,
+		tokens,
+		brand: { name: 'Bird Log', logo: '', avatar: '' },
+	} as never
+	const plain = configurationFiles(snapshot, 'https://github.com/p/b')
+	expect(plain).not.toHaveProperty(['src/config/network.json'])
+	const joined = configurationFiles(snapshot, 'https://github.com/p/b', true)
+	expect(joined['src/config/network.json']).toBe(NETWORK_MEMBER)
+	expect(JSON.parse(NETWORK_MEMBER)).toEqual({ track: 'member' })
 })

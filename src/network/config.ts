@@ -19,6 +19,7 @@
  *                      Pinned to montymi's network key, Charon and the track's issuer (Styx or
  *                      Lethe); change them only for another network.
  */
+import { APP_ID } from './id.ts'
 import { CHARON_URL, LETHE_ISSUER, NETWORK_KEY, STYX_ISSUER } from './signin.ts'
 
 export type Track = 'owner' | 'member'
@@ -42,7 +43,6 @@ export const GATEWAY_CLIENT = '399603131329077177'
 
 export class SettingsError extends Error {}
 
-const ID = /^[a-z][a-z0-9-]{1,30}$/
 
 /** The settings, `null` when the network is off; throws `SettingsError` when they are wrong. */
 export function networkConfig(
@@ -57,7 +57,7 @@ export function networkConfig(
 	if (track !== 'owner' && track !== 'member')
 		throw new SettingsError('MONTYMI_TRACK is owner or member')
 	const appId = get('MONTYMI_APP_ID')
-	if (appId ? !ID.test(appId) : track === 'owner')
+	if (appId ? !APP_ID.test(appId) : track === 'owner')
 		throw new SettingsError(
 			'MONTYMI_APP_ID: 2 to 31 lowercase letters, digits or -',
 		)

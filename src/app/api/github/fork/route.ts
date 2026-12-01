@@ -84,6 +84,8 @@ export async function POST(request: Request) {
 					cookieOptions(3600),
 				)
 			},
+			undefined,
+			input.network === true,
 		)
 		return Response.json(result, { headers: { 'Cache-Control': 'no-store' } })
 	} catch (error) {

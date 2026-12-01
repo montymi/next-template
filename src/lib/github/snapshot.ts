@@ -65,11 +65,17 @@ export function validateSnapshot(input: unknown): Snapshot {
 		brand: { ...v.brand, name: v.brand.name.trim() },
 	}
 }
+/** The montymi network's switch, committed when the person chose to join (src/network/config.ts). */
+export const NETWORK_MEMBER =
+	JSON.stringify({ track: 'member' }, null, '\t') + '\n'
+
 export function configurationFiles(
 	snapshot: Snapshot,
 	repository: string,
+	network = false,
 ): Record<string, string> {
 	return {
+		...(network ? { 'src/config/network.json': NETWORK_MEMBER } : {}),
 		'src/design-system/tokens.json':
 			JSON.stringify(snapshot.tokens, null, '\t') + '\n',
 		'src/styles/tokens.css': generateTokenCss(snapshot.tokens),

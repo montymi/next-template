@@ -18,14 +18,14 @@
  * Anything else throws `ConfigError`, and sign-in stays closed (tried again later).
  */
 import { createPublicKey, verify } from 'node:crypto'
+import { APP_ID } from './id.ts'
 
 export const SIGNIN_TYPE = 'montymi-app-signin'
 export const SIGNIN_FORMAT = 1
 export const DELEGATION_TYPE = 'montymi-key-delegation'
 export const PURPOSE = 'connect-catalog'
 export const CLOCK_SKEW_S = 300
-import { CHARON_URL } from './constants.ts'
-export { CHARON_URL }
+export const CHARON_URL = 'https://charon.montymi.com'
 export const STYX_ISSUER = 'https://styx.montymi.com'
 export const LETHE_ISSUER = 'https://lethe.montymi.com'
 /** The montymi network key (public): what Charon's catalog key is certified by. */
@@ -224,7 +224,7 @@ export function checkSignin(
 	if (d.network !== did)
 		throw new ConfigError('a sign-in document for another network')
 	if (app === null) {
-		if (typeof d.app !== 'string' || !/^[a-z][a-z0-9-]{1,30}$/.test(d.app))
+		if (typeof d.app !== 'string' || !APP_ID.test(d.app))
 			throw new ConfigError('the sign-in document names no app')
 	} else if (d.app !== app)
 		throw new ConfigError(

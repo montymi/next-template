@@ -15,7 +15,7 @@ import { networkConfig } from './config.ts'
 import type { Network } from './handlers.ts'
 import { type Auth, discover, remoteKeys } from './oidc.ts'
 import { PostgresSessions, type SessionStore } from './sessions.ts'
-import { ConfigError, NotYet, readSignin, type Status } from './signin.ts'
+import { ConfigError, readSignin } from './signin.ts'
 
 const RETRY_S = 60
 
@@ -23,15 +23,12 @@ type State = {
 	auth: Auth | null
 	triedAt: number
 	store: SessionStore | null
-	/** Where this address stands at Charon while sign-in is closed (null: unknown). */
-	status: Status | null
 }
 const g = globalThis as typeof globalThis & { __montymi?: State }
 const state: State = (g.__montymi ??= {
 	auth: null,
 	triedAt: -Infinity,
 	store: null,
-	status: null,
 })
 
 const now = () => Date.now() / 1000
@@ -92,15 +89,11 @@ export const network: Network = {
 		state.triedAt = now()
 		try {
 			state.auth = await build()
-			state.status = null
 		} catch (e) {
-			if (e instanceof NotYet) state.status = e.status
+			// For whoever runs the app (and their assistant): where it stands at Charon, in words.
 			console.warn(`montymi: sign-in not available: ${(e as Error).message}`)
 		}
 		return state.auth
-	},
-	status() {
-		return state.status
 	},
 	now,
 }
