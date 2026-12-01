@@ -24,8 +24,7 @@ export const SIGNIN_FORMAT = 1
 export const DELEGATION_TYPE = 'montymi-key-delegation'
 export const PURPOSE = 'connect-catalog'
 export const CLOCK_SKEW_S = 300
-import { CHARON_URL } from './constants.ts'
-export { CHARON_URL }
+export const CHARON_URL = 'https://charon.montymi.com'
 export const STYX_ISSUER = 'https://styx.montymi.com'
 export const LETHE_ISSUER = 'https://lethe.montymi.com'
 /** The montymi network key (public): what Charon's catalog key is certified by. */

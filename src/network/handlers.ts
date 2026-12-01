@@ -13,7 +13,6 @@
  *   POST /api/run                     run one sentence: signed in, or the gateway's token
  */
 import type { NetworkConfig } from './config.ts'
-import { CHARON_URL, type Status } from './signin.ts'
 import { answer, check, grammar } from './language.ts'
 import {
 	type Auth,
@@ -48,8 +47,6 @@ export interface Network {
 	site: Site
 	store(): SessionStore
 	auth(): Promise<Auth | null>
-	/** While sign-in is closed: where this address stands at Charon, if it said. */
-	status?(): Status | null
 	now(): number
 }
 
@@ -212,51 +209,17 @@ export async function backchannel(n: Network, req: Request): Promise<Response> {
 	}
 }
 
-/** An app id from the site's name, for the publish form to start from (the member can change it). */
-export function suggestId(name: string): string {
-	const id = name
-		.normalize('NFKD')
-		.replace(/\p{M}/gu, '')
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^[^a-z]+/, '')
-		.slice(0, 31)
-		.replace(/-+$/, '')
-	return /^[a-z][a-z0-9-]{1,30}$/.test(id) ? id : ''
-}
-
-/**
- * Charon's publish form, filled in with this app's address, name and about: a link only. The
- * member signs in there, checks every field and asks; nothing here acts on Charon.
- */
-export function publishLink(n: Network): string {
-	const c = n.config!
-	const q = new URLSearchParams()
-	const id = c.appId ?? suggestId(n.site.name)
-	if (id) q.set('app_id', id)
-	q.set('name', n.site.name.slice(0, 80))
-	if (n.site.about) q.set('about', n.site.about.slice(0, 280))
-	q.set('url', c.publicUrl)
-	const base = c.charonUrl.replace(/\/+$/, '') || CHARON_URL
-	return `${base}/publish?${q}`
-}
-
 export async function me(n: Network, req: Request): Promise<Response> {
 	if (!n.config) return json({ network: 'off' })
 	const open = (await n.auth()) !== null
 	const found = open ? await current(n, req) : null
-	// A member's app that isn't open yet: where it stands, and the way to ask (or ask again).
-	const status =
-		!open && n.config.track === 'member' ? (n.status?.() ?? null) : null
-	const ask =
-		status === 'none' || status === 'expired' || status === 'not_approved'
+	// Only what any visitor may see: where the app stands at Charon is its owner's business
+	// (the fork's hand-off and Charon's Your apps show it; the server log says it too).
 	return json({
 		network: open ? 'open' : 'closed',
 		track: n.config.track,
 		signedIn: !!found,
 		roles: found?.session.roles ?? [],
-		...(status ? { status } : {}),
-		...(ask ? { publish: publishLink(n) } : {}),
 	})
 }
 

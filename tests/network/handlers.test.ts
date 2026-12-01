@@ -9,7 +9,6 @@ import { networkConfig } from '../../src/network/config.ts'
 import * as h from '../../src/network/handlers.ts'
 import { LOGOUT_EVENT, rolesClaim, type Auth } from '../../src/network/oidc.ts'
 import { MemorySessions } from '../../src/network/sessions.ts'
-import type { Status } from '../../src/network/signin.ts'
 
 const ISSUER = 'https://styx.example.com'
 const APP = 'https://notes.example.com'
@@ -81,7 +80,6 @@ function harness(
 	env: Record<string, string> = ENV,
 	open = true,
 	idClaims: () => Claims = () => person(),
-	status: Status | null = null,
 ) {
 	let clock = Date.now() / 1000
 	const store = new MemorySessions()
@@ -119,7 +117,6 @@ function harness(
 		},
 		store: () => store,
 		auth: async () => (open ? auth : null),
-		status: () => status,
 		now: () => clock,
 	}
 	return { net, store, idp, nonce, tick: (s: number) => (clock += s) }
@@ -443,49 +440,16 @@ test('a fork joins with only its track: id from Charon, address from Vercel, sec
 	assert.throws(() => networkConfig({ ...MEMBER, AUTH_STATE_SECRET: 'short' }))
 })
 
-test('a closed member app says where it stands and links to the filled-in publish form', async () => {
-	for (const [status, asks] of [
-		['none', true],
-		['waiting', false],
-		['setting_up', false],
-		['expired', true],
-		['not_approved', true],
-		['unpublished', false],
-	] as const) {
-		const { net } = harness(MEMBER, false, undefined, status)
-		const body = await (await h.me(net, get('/api/auth/me'))).json()
-		assert.equal(body.network, 'closed')
-		assert.equal(body.status, status)
-		assert.equal('publish' in body, asks, status)
-		if (asks) {
-			const link = new URL(body.publish)
-			assert.equal(
-				link.origin + link.pathname,
-				'https://charon.montymi.com/publish',
-			)
-			assert.equal(link.searchParams.get('url'), 'https://birds.example.com')
-			assert.equal(link.searchParams.get('name'), 'Notes')
-			assert.equal(link.searchParams.get('app_id'), 'notes')
-		}
-	}
-	// An owner's app never shows a publish link; an open one shows no status.
-	const owner = harness(ENV, false, undefined, 'none')
-	const ownerMe = await (await h.me(owner.net, get('/api/auth/me'))).json()
-	assert.equal(ownerMe.status, undefined)
-	assert.equal(ownerMe.publish, undefined)
-	const open = harness(MEMBER, true, undefined, 'waiting')
-	assert.equal(
-		(await (await h.me(open.net, get('/api/auth/me'))).json()).status,
-		undefined,
-	)
-})
-
-test('an id is suggested from the site name only when it fits', () => {
-	assert.equal(h.suggestId('Bird Log!'), 'bird-log')
-	assert.equal(h.suggestId('Café Ünder'), 'cafe-under')
-	assert.equal(h.suggestId('42 Birds'), 'birds')
-	assert.equal(h.suggestId('!!'), '')
-	assert.equal(h.suggestId('x'), '')
+test('a closed member app tells visitors only that sign-in is coming', async () => {
+	// Whatever Charon said about the address, the public answer carries none of it.
+	const { net } = harness(MEMBER, false)
+	const body = await (await h.me(net, get('/api/auth/me'))).json()
+	assert.deepEqual(body, {
+		network: 'closed',
+		track: 'member',
+		signedIn: false,
+		roles: [],
+	})
 })
 
 test('the kept state secret is made once and the same for every reader', async () => {

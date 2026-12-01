@@ -9,6 +9,7 @@ type Result = {
 	commit: string
 	deploy: string
 	fingerprint: string
+	joined?: boolean
 }
 const nameStorage = 'coast.github.repository-choice'
 function suggestedName(name: string) {
@@ -20,6 +21,31 @@ function suggestedName(name: string) {
 		.replace(/^-|-$/g, '')
 		.slice(0, 70)
 	return !slug || slug === 'coast' ? 'my-coast-site' : slug
+}
+const CHARON = 'https://charon.montymi.com'
+/** Whether the person chose to join the montymi network (kept across GitHub sign-in). */
+function rememberedJoin() {
+	try {
+		return (
+			JSON.parse(sessionStorage.getItem(nameStorage) || 'null')?.join === true
+		)
+	} catch {
+		return false
+	}
+}
+/** Charon's publish form, filled in with what is known before the app is deployed. */
+function publishLink(siteName: string, repository: string) {
+	const q = new URLSearchParams({ name: siteName.slice(0, 80) })
+	const id = repository
+		.split('/')
+		.pop()!
+		.toLowerCase()
+		.replace(/[^a-z0-9-]+/g, '-')
+		.replace(/^[^a-z]+/, '')
+		.slice(0, 31)
+		.replace(/-+$/, '')
+	if (/^[a-z][a-z0-9-]{1,30}$/.test(id)) q.set('app_id', id)
+	return `${CHARON}/publish?${q}`
 }
 function rememberedName(siteName: string) {
 	try {
@@ -55,6 +81,7 @@ export function GitHubHandoff({
 	const [notice, setNotice] = useState('')
 	const [result, setResult] = useState<Result | null>(null)
 	const [optionsOpen, setOptionsOpen] = useState(false)
+	const [join, setJoin] = useState(rememberedJoin)
 	const name = customName ?? suggestedName(snapshot.brand.name)
 	const validName = /^[\w.-]{1,80}$/.test(name) && name !== '.' && name !== '..'
 	const fingerprint = JSON.stringify(snapshot) + '\n' + name
@@ -117,7 +144,7 @@ export function GitHubHandoff({
 			}
 			sessionStorage.setItem(
 				nameStorage,
-				JSON.stringify({ siteName: saved.brand.name, name }),
+				JSON.stringify({ siteName: saved.brand.name, name, join }),
 			)
 			if (!auth.connected) {
 				setNotice('Opening GitHub sign-in…')
@@ -133,7 +160,11 @@ export function GitHubHandoff({
 			const response = await fetch('/api/github/fork', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ snapshot: saved, repositoryName: name }),
+				body: JSON.stringify({
+					snapshot: saved,
+					repositoryName: name,
+					network: join,
+				}),
 			})
 			const data = await response.json()
 			if (!response.ok) {
@@ -148,7 +179,11 @@ export function GitHubHandoff({
 						'Could not create your fork. Your configuration is saved; try again.',
 				)
 			}
-			setResult({ ...data, fingerprint: JSON.stringify(saved) + '\n' + name })
+			setResult({
+				...data,
+				fingerprint: JSON.stringify(saved) + '\n' + name,
+				joined: join,
+			})
 			setNotice(
 				'Your website configuration is committed. Your repository is ready.',
 			)
@@ -194,18 +229,72 @@ export function GitHubHandoff({
 						<GitHubIcon />
 						Open my repository
 					</a>
+					{visibleResult.joined ? (
+						<ol className='join-steps' aria-label='Join montymi'>
+							<li>
+								<a
+									href={`${CHARON}/request`}
+									target='_blank'
+									rel='noopener noreferrer'
+								>
+									Ask to join montymi ↗
+								</a>
+								<p className='form-hint'>
+									Publishing needs a montymi account. Ask with your Google
+									account; the network’s owner says yes or no, and you hear back
+									by email. Already a member? Skip this.
+								</p>
+							</li>
+							<li>
+								<a
+									href={visibleResult.deploy}
+									target='_blank'
+									rel='noopener noreferrer'
+								>
+									Deploy on Vercel ↗
+								</a>
+								<p className='form-hint'>
+									Import{' '}
+									{visibleResult.repository.replace('https://github.com/', '')},
+									then add Neon (Postgres) under Storage: your app keeps
+									sign-ins there. Nothing else to set.
+								</p>
+							</li>
+							<li>
+								<a
+									href={publishLink(
+										snapshot.brand.name,
+										visibleResult.repository,
+									)}
+									target='_blank'
+									rel='noopener noreferrer'
+								>
+									Publish to montymi ↗
+								</a>
+								<p className='form-hint'>
+									Signed in, add your app’s address from Vercel and ask. Once
+									it’s approved, sign-in opens on your site within a minute;
+									Your apps, on montymi, shows where it stands.
+								</p>
+							</li>
+						</ol>
+					) : null}
 					<div className='config-links'>
-						<p className='form-hint'>
-							In Vercel, choose Import Git Repository and select{' '}
-							{visibleResult.repository.replace('https://github.com/', '')}.
-						</p>
-						<a
-							href={visibleResult.deploy}
-							target='_blank'
-							rel='noopener noreferrer'
-						>
-							Deploy on Vercel ↗
-						</a>
+						{visibleResult.joined ? null : (
+							<p className='form-hint'>
+								In Vercel, choose Import Git Repository and select{' '}
+								{visibleResult.repository.replace('https://github.com/', '')}.
+							</p>
+						)}
+						{visibleResult.joined ? null : (
+							<a
+								href={visibleResult.deploy}
+								target='_blank'
+								rel='noopener noreferrer'
+							>
+								Deploy on Vercel ↗
+							</a>
+						)}
 						<a
 							href={visibleResult.commit}
 							target='_blank'
@@ -226,6 +315,17 @@ export function GitHubHandoff({
 						Your latest preview is saved automatically before continuing. Your
 						resume is never sent to GitHub.
 					</p>
+					<label className='join-choice'>
+						<input
+							type='checkbox'
+							checked={join}
+							onChange={(e) => setJoin(e.currentTarget.checked)}
+						/>
+						<span>
+							Join montymi: let people sign in to your site with their montymi
+							account.
+						</span>
+					</label>
 					<details className='github-explainer'>
 						<summary>Why GitHub?</summary>
 						<p className='form-hint'>

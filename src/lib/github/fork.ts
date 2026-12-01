@@ -9,6 +9,7 @@ export async function createConfiguredFork(
 	receipt: { login: string; name: string } | null,
 	onCreated: (login: string, name: string) => Promise<void>,
 	pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+	network = false,
 ) {
 	if (!/^[\w.-]{1,80}$/.test(name) || name === '.' || name === '..')
 		throw new GitHubError(
@@ -89,7 +90,7 @@ export async function createConfiguredFork(
 	const entries: { path: string; mode: string; type: string; sha: unknown }[] =
 		[]
 	for (const [path, content] of Object.entries(
-		configurationFiles(snapshot, repository),
+		configurationFiles(snapshot, repository, network),
 	)) {
 		const blob = await call(`/repos/${target}/git/blobs`, 'POST', {
 			content,

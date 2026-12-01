@@ -114,16 +114,6 @@
 		"no_role": "Esta cuenta aún no tiene acceso. Pide a quien gestiona esta app que te añada.",
 		"failed": "El inicio de sesión no terminó. Inténtalo de nuevo.",
 		"expired": "El inicio de sesión tardó demasiado. Inténtalo de nuevo.",
-		"closed": "El inicio de sesión aún no está abierto. Esta app se está uniendo a la red.",
-		"publish": "Publicar en montymi",
-		"askAgain": "Pedirlo de nuevo",
-		"status": {
-			"none": "Aún no está en montymi",
-			"waiting": "Esperando aprobación",
-			"setting_up": "Aprobada: el acceso se abre en un minuto",
-			"expired": "La solicitud de publicación caducó",
-			"not_approved": "No se aprobó la publicación",
-			"unpublished": "Ya no está publicada"
-		}
+		"closed": "El inicio de sesión aún no está abierto. Esta app se está uniendo a la red."
 	}
 }

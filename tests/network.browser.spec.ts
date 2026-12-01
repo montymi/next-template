@@ -1,5 +1,5 @@
-// What a visitor sees of the montymi network in the header, at each step of an app's life:
-// off (a plain website), not on montymi yet, waiting, expired, open, signed in, and turned away.
+// What a visitor sees of the montymi network in the header: off (a plain website), closed (one
+// plain sentence, whatever stage the app is at), open, signed in, and turned away.
 // /api/auth/me is answered here for each step; the routes behind it are tested in
 // tests/network/handlers.test.ts.
 import { expect, type Page, test } from '@playwright/test'
@@ -30,91 +30,36 @@ test('a plain website shows nothing of the network', async ({ page }) => {
 	await expect(header(page).getByText(/sign in|montymi/i)).toHaveCount(0)
 })
 
-test('a fork not on montymi yet says so and links to the filled-in publish form', async ({
-	page,
-}) => {
-	await answerMe(page, {
-		network: 'closed',
-		track: 'member',
-		signedIn: false,
-		status: 'none',
-		publish: publishLink,
-	})
-	await page.goto('/')
-	await expect(header(page).getByText('Not on montymi yet')).toBeVisible()
-	const publish = header(page).getByRole('link', { name: 'Publish to montymi' })
-	await expect(publish).toBeVisible()
-	const href = new URL((await publish.getAttribute('href'))!)
-	expect(href.origin + href.pathname).toBe(`${CHARON}/publish`)
-	expect(href.searchParams.get('url')).toBe(ADDRESS)
-	expect(href.searchParams.get('app_id')).toBe('coast')
-	// Not open yet: no way to sign in here.
-	await expect(header(page).getByRole('link', { name: 'Sign in' })).toHaveCount(
-		0,
-	)
-})
-
-test('while the request waits, the header says so and offers nothing to press', async ({
-	page,
-}) => {
-	await answerMe(page, {
-		network: 'closed',
-		track: 'member',
-		signedIn: false,
-		status: 'waiting',
-	})
-	await page.goto('/')
-	await expect(header(page).getByText('Waiting for approval')).toBeVisible()
-	await expect(header(page).getByRole('link')).toHaveCount(0)
-})
-
-for (const [status, text] of [
-	['expired', 'The request to publish expired'],
-	['not_approved', 'Not approved to publish'],
-] as const)
-	test(`${status}: the header says so and offers to ask again`, async ({
+// Whatever stage the app is at with Charon, visitors see one plain sentence and nothing to
+// press: where it stands is its owner's business (the fork's hand-off and Charon's Your apps).
+for (const extra of [
+	{},
+	{ status: 'none', publish: publishLink },
+	{ status: 'waiting' },
+	{ status: 'expired', publish: publishLink },
+	{
+		status: '<img src=x onerror=alert(1)>',
+		publish: 'https://evil.example/publish',
+	},
+])
+	test(`closed, visitors see only that sign-in is coming (${JSON.stringify(extra).slice(0, 40)})`, async ({
 		page,
 	}) => {
 		await answerMe(page, {
 			network: 'closed',
 			track: 'member',
 			signedIn: false,
-			status,
-			publish: publishLink,
+			roles: [],
+			...extra,
 		})
 		await page.goto('/')
-		await expect(header(page).getByText(text)).toBeVisible()
+		await expect(header(page).getByText('Sign-in opens soon')).toBeVisible()
+		await expect(header(page).getByRole('link')).toHaveCount(0)
 		await expect(
-			header(page).getByRole('link', { name: 'Ask again' }),
-		).toHaveAttribute('href', publishLink)
+			header(page).getByText(/montymi|approval|publish/i),
+		).toHaveCount(0)
+		await expect(header(page).locator('img')).toHaveCount(0)
 	})
-
-test('a publish link to anywhere but Charon is never shown', async ({
-	page,
-}) => {
-	await answerMe(page, {
-		network: 'closed',
-		track: 'member',
-		signedIn: false,
-		status: 'none',
-		publish: 'https://evil.example/publish?url=x',
-	})
-	await page.goto('/')
-	await expect(header(page).getByText('Not on montymi yet')).toBeVisible()
-	await expect(header(page).getByRole('link')).toHaveCount(0)
-})
-
-test('an unknown status falls back to the plain sentence', async ({ page }) => {
-	await answerMe(page, {
-		network: 'closed',
-		track: 'member',
-		signedIn: false,
-		status: '<img src=x onerror=alert(1)>',
-	})
-	await page.goto('/')
-	await expect(header(page).getByText('Sign-in opens soon')).toBeVisible()
-	await expect(header(page).locator('img')).toHaveCount(0)
-})
 
 test('once open, signing in starts at the page the visitor is on', async ({
 	page,
@@ -185,24 +130,21 @@ test('a made-up reason in the address is never shown', async ({ page }) => {
 	await expect(page.locator('.network-notice')).toHaveCount(0)
 })
 
-test('the status reads in the visitor’s language and fits the header', async ({
+test('closed, the sentence reads in the visitor’s language and fits the header', async ({
 	page,
 }) => {
 	await answerMe(page, {
 		network: 'closed',
 		track: 'member',
 		signedIn: false,
-		status: 'expired',
-		publish: publishLink,
+		roles: [],
 	})
 	await page.goto('/es')
-	await expect(
-		header(page).getByText('La solicitud de publicación caducó'),
-	).toBeVisible()
-	await expect(
-		header(page).getByRole('link', { name: 'Pedirlo de nuevo' }),
-	).toBeVisible()
-	// No sideways scrolling, even on a phone with the longest status.
+	await expect(header(page).locator('.network-closed')).not.toHaveText(
+		'Sign-in opens soon',
+	)
+	await expect(header(page).locator('.network-closed')).toBeVisible()
+	// No sideways scrolling on a phone.
 	const overflow = await page.evaluate(
 		() => document.documentElement.scrollWidth - window.innerWidth,
 	)
