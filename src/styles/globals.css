@@ -1501,3 +1501,20 @@ dialog::backdrop {
 .github-explainer .form-hint {
 	margin-top: 8px;
 }
+
+/* The montymi network's sign-in (src/components/site/network-session.tsx). */
+.network-closed {
+	color: var(--muted);
+	font-size: 12px;
+}
+.network-notice {
+	position: absolute;
+	inset-inline: 0;
+	top: 100%;
+	margin: 0;
+	padding: 8px 16px;
+	background: var(--surface-alt);
+	color: var(--text);
+	font-size: 14px;
+	text-align: center;
+}

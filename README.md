@@ -102,6 +102,47 @@ Serwist precaches public assets and supports revisiting public pages offline. AP
 
 Current stack: Next.js 16, React 19, TypeScript, Tailwind CSS 4, `next-intl`, `next-themes`, Serwist, ESLint flat config, and Playwright. ESLint 9 matches the React plugin’s peer range in this dependency set.
 
+## Join the montymi network (optional)
+
+Any fork can become an app on the montymi network, with sign-in and nothing copied by hand. It is
+off until you turn it on, so a fork that is only a website stays one. There are two ways in:
+
+|                    | `owner`                                                                         | `member`                                                                           |
+| ------------------ | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Who                | the network's owner                                                             | anyone with a montymi account                                                      |
+| Address            | `https://<name>.montymi.com`                                                    | any https address                                                                  |
+| Signs people in at | Styx                                                                            | Lethe (through Styx)                                                               |
+| Serves             | a card and a language, so assistants reach it through the gateway               | no language                                                                        |
+| Joins by           | admission: `check_app.py` links to Charon's admit page; approved with a passkey | publishing: asked at `charon.montymi.com/publish`, approved by the network's owner |
+
+```sh
+npm run network -- owner  --app notes --url https://notes.montymi.com
+npm run network -- member --url https://birds.example.com
+```
+
+It writes `MONTYMI_TRACK`, `MONTYMI_APP_ID`, `PUBLIC_URL` and a new `AUTH_STATE_SECRET` (never
+printed) to `.env.local`, and says what's next. Give your host the same variables plus
+`DATABASE_URL`, a Postgres (Neon from the Vercel Marketplace, or Railway's): sessions live there,
+so signing out of Styx or Lethe signs the person out here too.
+
+A `member` app needs less: only its track (`MONTYMI_TRACK=member`, or `{"track": "member"}`
+committed in `src/config/network.json`) and `DATABASE_URL`. Charon gives out its id when it
+publishes the app, and the app reads it back by its own address. On Vercel the address is the
+project's production address (set `PUBLIC_URL` elsewhere, or for a custom domain). Without
+`AUTH_STATE_SECRET`, one is made once and kept in the database. Until it is published, its header
+says where it stands at Charon and links to Charon's publish form, filled in: you sign in there,
+check the fields and ask. The app never acts on Charon itself.
+
+Until the network has approved the app, sign-in says it opens soon. Once approved, the app reads
+its sign-in ids from Charon by itself, checks Charon's signature against the network key it pins,
+and opens sign-in within a minute, with no redeploy. Only people the app's project lets in
+(`player` or `admin`) get a session; a removed role ends it within 15 minutes.
+
+An `owner` app's starter language (`whoami`, `status`, `echo`: reads only) lives in
+`src/network/language.ts`; replace its verbs with your app's. Everything else is in
+`src/network/` and is tested with `npm run test:network`, including the signed examples Charon
+publishes, which this code must accept and refuse exactly as Charon's own Python does.
+
 ## Use as a GitHub template
 
 If you own the repository, enable **Settings → General → Template repository**. Then choose **Use this template → Create a new repository** on GitHub, choose your visibility, and customize the files above. Template copies do not inherit the source’s Git history.

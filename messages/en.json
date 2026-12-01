@@ -106,5 +106,24 @@
 		"title": "A different direction.",
 		"description": "This page isn’t here. Let’s take you back to the beginning.",
 		"action": "Back to the overview"
+	},
+	"Network": {
+		"signIn": "Sign in",
+		"signOut": "Sign out",
+		"opensSoon": "Sign-in opens soon",
+		"no_role": "This account isn’t let in yet. Ask whoever runs this app to add you.",
+		"failed": "Sign-in didn’t finish. Please try again.",
+		"expired": "That sign-in took too long. Please try again.",
+		"closed": "Sign-in isn’t open yet. This app is joining the network.",
+		"publish": "Publish to montymi",
+		"askAgain": "Ask again",
+		"status": {
+			"none": "Not on montymi yet",
+			"waiting": "Waiting for approval",
+			"setting_up": "Approved: sign-in opens in a minute",
+			"expired": "The request to publish expired",
+			"not_approved": "Not approved to publish",
+			"unpublished": "No longer published"
+		}
 	}
 }

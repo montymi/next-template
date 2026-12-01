@@ -6,6 +6,7 @@ import site from '@/config/site.json'
 import { BrandMark, BrandName, BrandAvatar } from './brand-preview'
 import { ThemeToggle } from './theme-toggle'
 import { LocaleSwitcher } from './locale-switcher'
+import { NetworkSession } from './network-session'
 
 function HeaderContent() {
 	const t = useTranslations('Navigation')
@@ -42,6 +43,7 @@ function HeaderContent() {
 				))}
 			</nav>
 			<div className='header-tools'>
+				<NetworkSession />
 				<BrandAvatar />
 				<LocaleSwitcher />
 				<ThemeToggle />

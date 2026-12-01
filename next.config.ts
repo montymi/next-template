@@ -9,5 +9,14 @@ const withSerwist = withSerwistInit({
 	disable: process.env.NODE_ENV !== 'production',
 	globPublicPatterns: ['**/*', '!**/*.map'],
 })
-const nextConfig: NextConfig = { reactStrictMode: true }
+const nextConfig: NextConfig = {
+	reactStrictMode: true,
+	// The montymi network's app card (src/network): served by a route, at the address the
+	// network reads it from. 404 unless MONTYMI_TRACK=owner.
+	async rewrites() {
+		return [
+			{ source: '/.well-known/montymi.json', destination: '/api/montymi-card' },
+		]
+	},
+}
 export default withSerwist(withNextIntl(nextConfig))
