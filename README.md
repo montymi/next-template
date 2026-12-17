@@ -23,6 +23,16 @@ For a hosted preview, import your copy into Vercel. A remote workspace’s loopb
 
 ## Customize your site
 
+The design editor comes from [Designkit](https://github.com/montymi/kits/tree/main/designkit).
+Designkit owns the panel, palettes, validation, preview CSS, and JSON import/export. This
+template supplies identity/artwork fields, browser persistence, development file saves,
+starter ZIP exports, and the GitHub handoff through the editor's host slots and callbacks.
+Its saved token schema, local draft key, and version-1 snapshots are unchanged.
+
+This branch consumes a packed Designkit 0.2.0 candidate committed under `vendor/`, so a fresh
+clone works before that release is published. See [vendor/README.md](vendor/README.md) for
+source provenance and the release replacement step.
+
 Click **Customize UI** on the hosted site or while running `npm run dev`.
 
 - Edit all light and dark colors with a picker or a six-digit hex value.
