@@ -14,13 +14,18 @@
  *                        without it one is made once and kept in the database.
  *   DATABASE_URL       Postgres: sessions are kept there, so a sign-out at Styx or Lethe ends them.
  *   GATEWAY_CLIENTS    Owner only: the gateway's client id(s) whose tokens `run` accepts
- *                      (default: montymi's gateway).
+ *                      (required per environment, never inherited).
  *   AUTH_NETWORK_KEY, AUTH_CHARON_URL, AUTH_ISSUER
  *                      Pinned to montymi's network key, Charon and the track's issuer (Styx or
  *                      Lethe); change them only for another network.
  */
 import { APP_ID } from '@montymi/authkit/id'
-import { CHARON_URL, LETHE_ISSUER, NETWORK_KEY, STYX_ISSUER } from '@montymi/authkit/signin'
+import {
+	CHARON_URL,
+	LETHE_ISSUER,
+	NETWORK_KEY,
+	STYX_ISSUER,
+} from '@montymi/authkit/signin'
 
 export type Track = 'owner' | 'member'
 
@@ -38,11 +43,30 @@ export type NetworkConfig = {
 	gatewayClients: string[]
 }
 
-/** montymi's gateway (connect.montymi.com): the client whose tokens an owner app's `run` takes. */
-export const GATEWAY_CLIENT = '399603131329077177'
-
 export class SettingsError extends Error {}
 
+/** Keep callback and trust roots independent of request headers and deployment aliases. */
+function origin(name: string, raw: string, development: boolean): string {
+	const value = raw.replace(/\/$/, '')
+	let url: URL
+	try {
+		url = new URL(value)
+	} catch {
+		throw new SettingsError(name + ' must be an HTTPS origin')
+	}
+	const local =
+		['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+		url.hostname.endsWith('.localhost')
+	if (
+		url.origin !== value ||
+		(local && !development) ||
+		(url.protocol !== 'https:' && !(local && url.protocol === 'http:'))
+	)
+		throw new SettingsError(
+			name + ' must be an HTTPS origin (localhost only in development)',
+		)
+	return value
+}
 
 /** The settings, `null` when the network is off; throws `SettingsError` when they are wrong. */
 export function networkConfig(
@@ -64,30 +88,41 @@ export function networkConfig(
 	// Vercel names the production host (no scheme); a preview's own address is never used, so
 	// sign-in works only at the address that was published.
 	const vercel = get('VERCEL_PROJECT_PRODUCTION_URL')
-	const publicUrl = (
-		get('PUBLIC_URL') || (vercel ? `https://${vercel}` : '')
-	).replace(/\/+$/, '')
-	let url: URL
-	try {
-		url = new URL(publicUrl)
-	} catch {
-		throw new SettingsError('PUBLIC_URL is the app’s https address')
-	}
-	const local =
-		url.hostname === 'localhost' || url.hostname.endsWith('.localhost')
-	if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) {
-		throw new SettingsError('PUBLIC_URL must be https (http only on localhost)')
-	}
+	const development =
+		get('NODE_ENV') === 'development' &&
+		!get('VERCEL') &&
+		!get('RAILWAY_ENVIRONMENT')
+	const publicUrl = origin(
+		'PUBLIC_URL',
+		get('PUBLIC_URL') || (vercel ? `https://${vercel}` : ''),
+		development,
+	)
+	const issuer = origin(
+		'AUTH_ISSUER',
+		get('AUTH_ISSUER') || (track === 'owner' ? STYX_ISSUER : LETHE_ISSUER),
+		development,
+	)
+	const charonUrl = origin(
+		'AUTH_CHARON_URL',
+		get('AUTH_CHARON_URL') || CHARON_URL,
+		development,
+	)
 	const secret = get('AUTH_STATE_SECRET')
-	if (secret && !/^[0-9a-f]{64,}$/i.test(secret))
+	if (secret && !/^(?:[0-9a-f]{2}){32,}$/i.test(secret))
 		throw new SettingsError('AUTH_STATE_SECRET: 64 or more hex characters')
 	const databaseUrl = get('DATABASE_URL')
 	if (!databaseUrl)
 		throw new SettingsError('DATABASE_URL: sessions are kept in Postgres')
-	const clients = (get('GATEWAY_CLIENTS') || GATEWAY_CLIENT)
-		.split(',')
-		.map((c) => c.trim())
-		.filter(Boolean)
+	const clients =
+		track === 'owner'
+			? get('GATEWAY_CLIENTS')
+					.split(',')
+					.map((client) => client.trim())
+			: []
+	if (clients.some((client) => !client || /[\s*]/.test(client)))
+		throw new SettingsError(
+			'GATEWAY_CLIENTS must name the gateway clients for this environment',
+		)
 	return {
 		track,
 		appId: appId || null,
@@ -95,9 +130,8 @@ export function networkConfig(
 		stateSecret: secret ? Buffer.from(secret, 'hex') : null,
 		databaseUrl,
 		networkKey: get('AUTH_NETWORK_KEY') || NETWORK_KEY,
-		charonUrl: get('AUTH_CHARON_URL') || CHARON_URL,
-		issuer:
-			get('AUTH_ISSUER') || (track === 'owner' ? STYX_ISSUER : LETHE_ISSUER),
-		gatewayClients: track === 'owner' ? clients : [],
+		charonUrl,
+		issuer,
+		gatewayClients: clients,
 	}
 }

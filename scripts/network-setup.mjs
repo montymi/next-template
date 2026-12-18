@@ -42,6 +42,7 @@ try {
 }
 const local =
 	parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost')
+if (parsed.origin !== url) fail('--url must be an origin without a path, query or credentials')
 if (parsed.protocol !== 'https:' && !(local && parsed.protocol === 'http:'))
 	fail('--url must be https (http only on localhost)')
 if (track === 'owner' && !local && !parsed.hostname.endsWith('.montymi.com')) {
@@ -76,7 +77,7 @@ console.log(
 )
 console.log(
 	track === 'owner'
-		? '\nSet the same five on your host: MONTYMI_TRACK, MONTYMI_APP_ID, PUBLIC_URL, AUTH_STATE_SECRET (copy it from .env.local), DATABASE_URL.'
+		? '\nSet GATEWAY_CLIENTS to the gateway client ids for this environment in .env.local. On your host set its own GATEWAY_CLIENTS before admission, plus MONTYMI_TRACK, MONTYMI_APP_ID, PUBLIC_URL, AUTH_STATE_SECRET and DATABASE_URL.'
 		: '\nOn your host, only MONTYMI_TRACK=member (or commit {"track": "member"} in src/config/network.json) and DATABASE_URL. On Vercel the address is its production address; elsewhere set PUBLIC_URL. The state secret is made and kept in the database.',
 )
 if (track === 'owner') {
