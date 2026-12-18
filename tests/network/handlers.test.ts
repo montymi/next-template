@@ -15,10 +15,11 @@ const APP = 'https://notes.example.com'
 const CLIENT = '401891804661735353'
 const PROJECT = '401891800000000001'
 const ORG = '399474308096778169'
-const GATEWAY = '399603131329077177'
+const GATEWAY = 'gateway-for-this-environment'
 const ENV = {
 	MONTYMI_TRACK: 'owner',
 	MONTYMI_APP_ID: 'notes',
+	GATEWAY_CLIENTS: GATEWAY,
 	PUBLIC_URL: APP,
 	AUTH_STATE_SECRET: 'ab'.repeat(32),
 	DATABASE_URL: 'postgres://unused',
@@ -188,6 +189,7 @@ test('a player signs in with PKCE and lands where they started', async () => {
 	assert.equal(back.status, 303)
 	assert.equal(back.headers.get('location'), '/notes')
 	assert.ok(session)
+	assert.doesNotMatch(back.headers.getSetCookie().join('\n'), /;\s*domain=/i)
 	assert.match(
 		back.headers.getSetCookie().join('\n'),
 		/montymi_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure/,
@@ -342,7 +344,7 @@ test('run: signed out is refused; signed in it runs; a mismatch never runs', asy
 			new Request(`${APP}/api/run`, {
 				method: 'POST',
 				headers: {
-					...(cookie ? { cookie } : {}),
+					...(cookie ? { cookie, origin: APP } : {}),
 					...(auth ? { authorization: `Bearer ${auth}` } : {}),
 				},
 				body: JSON.stringify(body),
@@ -396,11 +398,13 @@ test('run: signed out is refused; signed in it runs; a mismatch never runs', asy
 			privateKey,
 			life,
 		)
-	assert.equal(
-		(await run({ q: 'whoami', expect: 'read' }, undefined, await access()))
-			.status,
-		200,
+	const delegated = await run(
+		{ q: 'whoami', expect: 'read' },
+		undefined,
+		await access(),
 	)
+	assert.equal(delegated.status, 200)
+	assert.equal((await delegated.json()).result.subject, 'u-2')
 	for (const [token, status] of [
 		[await access({ client_id: 'someone' }), 401],
 		[await access({ aud: [PROJECT, 'other'] }), 401],
@@ -438,10 +442,7 @@ test('a fork joins with only its track: id from Charon, address from Vercel, sec
 	assert.equal(c.stateSecret, null)
 	// A setting still wins over the committed file, and nothing committed means off.
 	assert.equal(
-		networkConfig(
-			{ ...MEMBER, MONTYMI_TRACK: 'owner', MONTYMI_APP_ID: 'x1' },
-			{ track: 'member' },
-		)!.track,
+		networkConfig({ ...ENV, MONTYMI_APP_ID: 'x1' }, { track: 'member' })!.track,
 		'owner',
 	)
 	assert.equal(networkConfig({}, {}), null)
@@ -488,4 +489,55 @@ test('a member app keeps the first id it opened with', async () => {
 	assert.equal(await store.pinApp('birds'), 'birds')
 	// A later document naming another app (someone else's, approved for this address) loses.
 	assert.equal(await store.pinApp('mallory'), 'birds')
+})
+
+test('owner apps require explicit gateway clients and exact origins', () => {
+	for (const GATEWAY_CLIENTS of ['', '*', 'one,', 'a b', ' , '])
+		assert.throws(() => networkConfig({ ...ENV, GATEWAY_CLIENTS }))
+	assert.deepEqual(
+		networkConfig({ ...ENV, GATEWAY_CLIENTS: 'test-a, test-b' })
+			?.gatewayClients,
+		['test-a', 'test-b'],
+	)
+	assert.deepEqual(networkConfig(MEMBER)?.gatewayClients, [])
+	for (const PUBLIC_URL of [
+		'http://localhost:8080',
+		'https://localhost',
+		'https://user@notes.example.com',
+		APP + '/other',
+		APP + '?query',
+		APP + '#a',
+	])
+		assert.throws(() => networkConfig({ ...ENV, PUBLIC_URL }))
+	assert.equal(
+		networkConfig({
+			...ENV,
+			PUBLIC_URL: 'http://localhost:8080',
+			NODE_ENV: 'development',
+		})?.publicUrl,
+		'http://localhost:8080',
+	)
+	assert.throws(() =>
+		networkConfig({ ...ENV, AUTH_ISSUER: 'http://idp.example.com' }),
+	)
+	assert.throws(() =>
+		networkConfig({ ...ENV, AUTH_STATE_SECRET: 'a'.repeat(65) }),
+	)
+})
+
+test('cookie runs require same-origin evidence, including on a sibling site', async () => {
+	const t = harness()
+	const { session } = await signIn(t)
+	assert.ok(session)
+	for (const origin of ['', 'https://elsewhere.example.com', 'null']) {
+		const response = await h.run(
+			t.net,
+			new Request(APP + '/api/run', {
+				method: 'POST',
+				headers: { cookie: session, ...(origin && { origin }) },
+				body: JSON.stringify({ q: 'whoami', expect: 'read' }),
+			}),
+		)
+		assert.equal(response.status, 403)
+	}
 })

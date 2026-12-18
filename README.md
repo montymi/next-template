@@ -135,6 +135,12 @@ printed) to `.env.local`, and says what's next. Give your host the same variable
 `DATABASE_URL`, a Postgres (Neon from the Vercel Marketplace, or Railway's): sessions live there,
 so signing out of Styx or Lethe signs the person out here too.
 
+For an `owner` app, set `GATEWAY_CLIENTS` in each environment before admission.
+Use a comma-separated list of the gateway client IDs approved for that environment.
+The app refuses missing, empty or wildcard IDs. A member app never accepts gateway calls.
+Use the exact HTTPS origin for `PUBLIC_URL`. HTTP loopback is for local `next dev` only.
+Browser requests to `/api/run` and `/api/auth/logout` must come from that same origin.
+
 A `member` app needs less: only its track (`MONTYMI_TRACK=member`, or `{"track": "member"}`
 committed in `src/config/network.json`) and `DATABASE_URL`. Charon gives out its id when it
 publishes the app, and the app reads it back by its own address. On Vercel the address is the

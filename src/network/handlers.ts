@@ -86,7 +86,7 @@ function redirect(location: string, cookies: string[] = []): Response {
 }
 
 /**
- * Same-origin form posts only (a sign-out from another site is refused). Browsers send `Origin`
+ * Same-origin browser posts only (sign-out and cookie-authorized runs). Browsers send `Origin`
  * on every form post; without it, only `Sec-Fetch-Site: same-origin` vouches for the request.
  */
 function sameOrigin(n: Network, req: Request): boolean {
@@ -294,6 +294,11 @@ async function runner(
 			})
 		}
 	}
+	// A failed Authorization header must never fall through to a browser session.
+	if (req.headers.has('authorization'))
+		return json({ error: 'bad authorization' }, 401)
+	if (readCookie(req, SESSION) && !sameOrigin(n, req))
+		return json({ error: 'cross-site' }, 403)
 	const found = await current(n, req)
 	if (!found) return json({ error: { message: 'Not signed in.' } }, 401)
 	if (!hasRole(found.session.roles, 'player'))
