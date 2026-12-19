@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { registration } from '../../src/network/registration.ts'
 import { networkConfig } from '../../src/network/config.ts'
 import * as h from '../../src/network/handlers.ts'
 import { LOGOUT_EVENT, rolesClaim, type Auth } from '@montymi/authkit/oidc'
@@ -277,6 +278,83 @@ test('a sign-out at Styx ends the session here, once', async () => {
 		200,
 		'a replay is answered, and ends nothing new',
 	)
+})
+
+test('a retired registration stops a cached browser session and cookie runs', async () => {
+	const t = harness()
+	const { session } = await signIn(t)
+	assert.ok(session)
+	t.net.auth = async () => null
+	assert.equal(await h.current(t.net, get('/api/auth/me', session)), null)
+	const run = await h.run(
+		t.net,
+		new Request(APP + '/api/run', {
+			method: 'POST',
+			headers: { cookie: session, origin: APP },
+			body: JSON.stringify({ q: 'whoami', expect: 'read' }),
+		}),
+	)
+	assert.equal(run.status, 401)
+	assert.equal(t.idp.seen.tokenRequests, 1)
+})
+
+test('a POST renews roles at 60 seconds even with a fresh browser session', async () => {
+	let roles: Claims = player
+	const t = harness(ENV, true, () => person(roles))
+	const { session } = await signIn(t)
+	assert.ok(session)
+	const req = new Request(APP + '/api/run', {
+		method: 'POST',
+		headers: { cookie: session, origin: APP },
+	})
+	roles = { [rolesClaim(PROJECT)]: {} }
+	t.tick(59)
+	assert.ok(await h.current(t.net, req))
+	t.tick(1)
+	assert.equal(await h.current(t.net, req), null)
+	assert.equal(t.store.rows.size, 0)
+})
+
+test('signed expiry, retirement and failed rechecks never serve stale registration', async () => {
+	const t = harness()
+	const auth = await t.net.auth()
+	assert.ok(auth)
+	let calls = 0
+	let available = true
+	const resolve = registration(async () => {
+		calls++
+		if (!available) throw new Error('retired')
+		return auth
+	}, t.net.now)
+	auth.signin.expiresAt = t.net.now() + 2
+	assert.equal(await resolve(), auth)
+	t.tick(2)
+	available = false
+	assert.deepEqual(await Promise.all([resolve(), resolve()]), [null, null])
+	assert.equal(calls, 2)
+	t.tick(59)
+	assert.equal(await resolve(), null)
+	assert.equal(calls, 2)
+	t.tick(1)
+	available = true
+	auth.signin.expiresAt = t.net.now() + 3600
+	assert.equal(await resolve(), auth)
+	t.tick(60)
+	available = false
+	assert.equal(await resolve(), null)
+	assert.equal(calls, 4)
+})
+
+test('a registration expiring during discovery is never served', async () => {
+	const t = harness()
+	const auth = await t.net.auth()
+	assert.ok(auth)
+	auth.signin.expiresAt = t.net.now() + 1
+	const resolve = registration(async () => {
+		t.tick(1)
+		return auth
+	}, t.net.now)
+	assert.equal(await resolve(), null)
 })
 
 test('a removed role ends the session at its next renewal', async () => {
