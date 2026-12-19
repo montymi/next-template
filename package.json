@@ -26,7 +26,7 @@
 		"network": "node scripts/network-setup.mjs"
 	},
 	"dependencies": {
-		"@montymi/authkit": "https://github.com/montymi/kits/releases/download/authkit-v0.4.0/montymi-authkit-0.4.0.tgz",
+		"@montymi/authkit": "https://github.com/montymi/kits/releases/download/authkit-v0.4.1/montymi-authkit-0.4.1.tgz",
 		"@montymi/designkit": "file:vendor/montymi-designkit-0.2.0.tgz",
 		"@serwist/next": "9.5.14",
 		"fflate": "0.8.3",

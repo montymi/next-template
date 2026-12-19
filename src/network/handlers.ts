@@ -145,15 +145,20 @@ export async function current(
 	const hash = hashToken(token)
 	const store = n.store()
 	let session = await store.find(hash)
-	const now = n.now()
 	if (!session) return null
+	// A cached role cannot outlive the app's registration.
+	const auth = await n.auth()
+	const now = n.now()
+	if (!auth || auth.signin.expiresAt <= now) return null
 	if (session.expiresAt <= now) {
 		await store.end(hash)
 		return null
 	}
-	if (now - session.checkedAt >= RENEW_AFTER_S) {
-		const auth = await n.auth()
-		if (!auth || !session.refreshToken) {
+	const sensitive =
+		req.method !== 'GET' || session.roles.some((role) => role !== 'player')
+	const maxAge = sensitive ? Math.min(60, RENEW_AFTER_S) : RENEW_AFTER_S
+	if (now < session.checkedAt || now - session.checkedAt >= maxAge) {
+		if (!session.refreshToken) {
 			await store.end(hash)
 			return null
 		}
@@ -172,6 +177,8 @@ export async function current(
 			return null
 		}
 	}
+	if (auth.signin.expiresAt <= n.now() || session.expiresAt <= n.now())
+		return null
 	return { hash, session }
 }
 

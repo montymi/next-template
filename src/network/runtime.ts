@@ -2,9 +2,8 @@
  * The network as this server runs it: settings from the environment, sessions in Postgres, and
  * the sign-in read from Charon. Sign-in is tried at most once a minute until Charon serves this
  * app's ids (before admission or publication), then opens by itself, with no redeploy. A verified
- * document is kept: when it expires a fresh one is read, and if Charon can't be reached then, the
- * last verified one stays in use (its signature was checked; Charon being down never closes
- * sign-in).
+ * document is held for at most one minute and never beyond its signed expiry. If Charon is
+ * unavailable when a check is due, sign-in and access wait for a fresh registration.
  */
 import { Pool } from 'pg'
 import messages from '../../messages/en.json'
@@ -12,26 +11,23 @@ import pkg from '../../package.json'
 import committed from '../config/network.json'
 import site from '../config/site.json'
 import { networkConfig } from './config.ts'
+import { registration } from './registration.ts'
 import type { Network } from './handlers.ts'
 import { type Auth, discover, remoteKeys } from '@montymi/authkit/oidc'
 import { PostgresSessions, type SessionStore } from '@montymi/authkit/sessions'
 import { ConfigError, readSignin } from '@montymi/authkit/signin'
 
-const RETRY_S = 60
+const now = () => Date.now() / 1000
 
 type State = {
-	auth: Auth | null
-	triedAt: number
+	auth: Network['auth']
 	store: SessionStore | null
 }
 const g = globalThis as typeof globalThis & { __montymi?: State }
 const state: State = (g.__montymi ??= {
-	auth: null,
-	triedAt: -Infinity,
+	auth: registration(build, now),
 	store: null,
 })
-
-const now = () => Date.now() / 1000
 
 async function build(): Promise<Auth> {
 	const c = networkConfig(process.env, committed)!
@@ -82,18 +78,6 @@ export const network: Network = {
 		)
 		return state.store
 	},
-	async auth() {
-		const fresh = state.auth && state.auth.signin.expiresAt > now()
-		if (fresh) return state.auth
-		if (now() - state.triedAt < RETRY_S) return state.auth
-		state.triedAt = now()
-		try {
-			state.auth = await build()
-		} catch (e) {
-			// For whoever runs the app (and their assistant): where it stands at Charon, in words.
-			console.warn(`montymi: sign-in not available: ${(e as Error).message}`)
-		}
-		return state.auth
-	},
+	auth: state.auth,
 	now,
 }
