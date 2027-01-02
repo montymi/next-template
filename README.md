@@ -13,6 +13,14 @@ npm ci
 npm run dev
 ```
 
+Authkit (`@montymi/authkit`) is installed from the private montymi kits registry (Google Artifact Registry), named in [`.npmrc`](.npmrc). Sign npm in once before installing; the token lasts an hour:
+
+```sh
+npm config set //us-east4-npm.pkg.dev/montymi-kits/kits-npm/:_authToken "$(gcloud auth print-access-token)"
+```
+
+Only accounts the registry's owner has let in can sign in. A fork or a copy of this template made by anyone else cannot install Authkit, so `npm ci`, CI and a Vercel build fail there until that dependency is replaced or removed. On Vercel, [`scripts/kits-registry-auth.mjs`](scripts/kits-registry-auth.mjs) signs the build in with the project's own identity token (OIDC federation, team issuer); no secret is stored.
+
 Open the address printed by Next.js on the computer running it. To use another port:
 
 ```sh
